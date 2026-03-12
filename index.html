@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CV Apple Carrot Image Classifier</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+
+    <script type="importmap">
+      {
+        "imports": {
+          "@material/web/": "https://esm.run/@material/web/"
+        }
+      }
+    </script>
+    <script type="module">
+      import '@material/web/all.js';
+    </script>
+
+    <style>
+        :root {
+            --md-sys-color-primary: #6750a4;
+            font-family: 'Roboto', sans-serif;
+            background-color: #f6f8fa; /* GitHub-ish background */
+            display: flex;
+            justify-content: center;
+            padding: 40px 20px;
+        }
+
+        .m3-card {
+            background: #ffffff;
+            border-radius: 24px;
+            padding: 24px;
+            max-width: 450px;
+            width: 100%;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        h2 { color: #1d1b20; margin-bottom: 8px; }
+        p { color: #49454f; margin-bottom: 24px; font-size: 14px; }
+
+        #webcam-container {
+            margin: 20px 0;
+            border-radius: 16px;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            background: #e6e1e5;
+            min-height: 200px;
+            align-items: center;
+        }
+
+        #webcam-container canvas {
+            border-radius: 12px;
+            width: 100% !important;
+            height: auto !important;
+        }
+
+        .prediction-row {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            margin-top: 12px;
+        }
+
+        .label-text {
+            font-weight: 500;
+            margin-bottom: 4px;
+            color: #1d1b20;
+        }
+
+        md-linear-progress {
+            width: 100%;
+            --md-linear-progress-active-indicator-height: 8px;
+            --md-linear-progress-track-height: 8px;
+            border-radius: 4px;
+        }
+
+        .controls { margin-top: 24px; }
+    </style>
+</head>
+<body>
+
+    <div class="m3-card">
+        <h2>Image Classifier</h2>
+        <p>Powered by Teachable Machine & Material 3</p>
+
+        <div id="webcam-container">
+            <span style="color: #6750a4">Webcam will appear here</span>
+        </div>
+
+        <div id="label-container"></div>
+
+        <div class="controls">
+            <md-filled-button id="start-btn" onclick="init()">
+                Start Camera
+                <svg slot="icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            </md-filled-button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+    <script type="text/javascript">
+        const URL = "https://teachablemachine.withgoogle.com/models/sKfzZPqaO/";
+        let model, webcam, labelContainer, maxPredictions;
+
+        async function init() {
+            document.getElementById("start-btn").disabled = true;
+            document.getElementById("webcam-container").innerHTML = "Loading Model...";
+
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+
+            const flip = true; 
+            webcam = new tmImage.Webcam(400, 400, flip); 
+            await webcam.setup(); 
+            await webcam.play();
+            window.requestAnimationFrame(loop);
+
+            // UI Setup
+            document.getElementById("webcam-container").innerHTML = "";
+            document.getElementById("webcam-container").appendChild(webcam.canvas);
+            
+            labelContainer = document.getElementById("label-container");
+            for (let i = 0; i < maxPredictions; i++) {
+                const row = document.createElement("div");
+                row.className = "prediction-row";
+                row.innerHTML = `
+                    <div class="label-text" id="label-${i}">Loading...</div>
+                    <md-linear-progress id="progress-${i}" value="0"></md-linear-progress>
+                `;
+                labelContainer.appendChild(row);
+            }
+        }
+
+        async function loop() {
+            webcam.update();
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        async function predict() {
+            const prediction = await model.predict(webcam.canvas);
+            for (let i = 0;
